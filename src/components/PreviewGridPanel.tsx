@@ -222,6 +222,8 @@ interface PreviewGridPanelProps {
   onReset: () => void;
   onEditOptions: () => void;
   onExport: () => void | Promise<void>;
+  onExportBlock: (blockName: string) => void | Promise<void>;
+  onDownloadImage: (imagePath: string, fileName: string) => void | Promise<void>;
   isExporting: boolean;
   exportProgressPercent: number;
   exportProgressLabel: string;
@@ -238,6 +240,8 @@ export default function PreviewGridPanel({
   onReset,
   onEditOptions,
   onExport,
+  onExportBlock,
+  onDownloadImage,
   isExporting,
   exportProgressPercent,
   exportProgressLabel,
@@ -393,6 +397,28 @@ export default function PreviewGridPanel({
           ))}
         </div>
 
+        {activeBlock && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'end', gap: '0.75rem', padding: '0.6rem 0' }}>
+            {/* <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
+              Block: <strong style={{ color: 'var(--text-primary)' }}>{activeBlock}</strong>
+            </span> */}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ padding: '0.6rem 0.85rem', fontSize: '0.82rem', gap: '0.4rem' }}
+              onClick={() => {
+                if (activeBlock) {
+                  void onExportBlock(activeBlock);
+                }
+              }}
+              disabled={isExporting}
+            >
+              {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              Export Block ZIP
+            </button>
+          </div>
+        )}
+
         {selectedFloorEntries.length > 0 && (
           <div className={`preview-level-columns ${isSingleLevel ? 'single-level' : ''}`} role="list" aria-label="Levels">
             {selectedFloorEntries.map(([floorName, items]) => {
@@ -404,8 +430,27 @@ export default function PreviewGridPanel({
               }
 
               return (
-                <div key={floorName} className="preview-level-column" role="listitem">
-                  <h3 style={{ marginBottom: '0.25rem', color: 'var(--text-secondary)', fontSize: '0.95rem' }}>{floorName}</h3>
+               <div key={floorName} className="preview-level-column" role="listitem">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                    <h3 style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', margin: 0 }}>{floorName}</h3>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title={`Download all images as PNG in ${activeBlock}/${floorName}`}
+                      onClick={async () => {
+                        if (!activeBlock) return;
+                        for (const [imagePath] of items) {
+                          const safeBlock = activeBlock.replace(/[\\/]+/g, '-').replace(/[^a-zA-Z0-9_-]/g, '') || 'block';
+                          const safeLevel = floorName.replace(/[\\/]+/g, '-').replace(/[^a-zA-Z0-9_-]/g, '') || 'level';
+                          const fileName = `${safeBlock}/${safeLevel}/${getFileName(imagePath)}`;
+                          await onDownloadImage(imagePath, fileName);
+                        }
+                      }}
+                      disabled={isExporting || items.length === 0}
+                    >
+                      <Download size={14} />
+                    </button>
+                  </div>
                   <div className="preview-level-images" role="list" aria-label={`Images for ${floorName}`}>
                     {items.map(([imagePath, annotations]) => (
                       <MemoPreviewCard

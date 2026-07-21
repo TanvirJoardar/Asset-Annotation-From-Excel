@@ -651,6 +651,89 @@ export function useAssetAnnotationWorkflow() {
     }
   }, [allImageFiles, annotateFromProcessedFile, directoryHandle, excelHandle, processedWorkbookBlob, processedWorkbookName]);
 
+  const buildAnnotatedZip = async (
+    entries: Array<[string, Annotation[]]>,
+    fileName: string,
+    onProgress?: (percent: number, label: string) => void
+  ): Promise<{ failed: number }> => {
+    const zip = new JSZip();
+    const total = entries.length;
+    const maxWorkers = Math.max(1, Math.min(2, (typeof navigator !== 'undefined' ? Math.floor((navigator.hardwareConcurrency || 4) / 3) : 2)));
+
+    let completed = 0;
+    let failed = 0;
+    const failedItems: Array<{ imagePath: string; block: string; level: string; reason: string }> = [];
+    let nextIndex = 0;
+
+    const processNext = async (): Promise<void> => {
+      const currentIndex = nextIndex;
+      nextIndex++;
+
+      if (currentIndex >= total) {
+        return;
+      }
+
+      const [imgName, annotations] = entries[currentIndex];
+      const handle = imageHandles.get(imgName);
+      const { block, level } = extractBlockAndLevelFromOutputPath(imgName);
+
+      if (!handle) {
+        failed++;
+        failedItems.push({
+          imagePath: imgName,
+          block,
+          level,
+          reason: 'Image file handle not found in selected folder.'
+        });
+      } else {
+        try {
+          const annotatedBlob = await drawCirclesOnImage(handle, annotations, options);
+          zip.file(imgName, annotatedBlob);
+        } catch (error) {
+          failed++;
+          const reason = error instanceof Error ? error.message : 'Unknown decode/render error.';
+          failedItems.push({ imagePath: imgName, block, level, reason });
+          console.warn(`Skipping image during export due to decode/render error: ${imgName}`, error);
+        }
+      }
+
+      completed++;
+      onProgress?.(Math.max(1, Math.min(90, Math.round((completed / total) * 90))), `Rendering ${completed}/${total}`);
+
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+
+      await processNext();
+    };
+
+    await Promise.all(Array.from({ length: Math.min(maxWorkers, total) }, () => processNext()));
+
+    onProgress?.(90, 'Compressing ZIP...');
+
+    const content = await zip.generateAsync(
+      {
+        type: 'blob',
+        streamFiles: true,
+        compression: 'STORE'
+      },
+      (metadata) => {
+        const zipPercent = Math.round(metadata.percent);
+        onProgress?.(Math.min(100, 90 + Math.round(zipPercent * 0.1)), 'Compressing ZIP...');
+      }
+    );
+
+    saveAs(content, fileName);
+
+    if (failed > 0) {
+      console.groupCollapsed(`[Export] Skipped images: ${failed}`);
+      console.table(failedItems);
+      console.groupEnd();
+    }
+
+    return { failed };
+  };
+
   const exportZip = useCallback(async () => {
     if (dataMap.size === 0) {
       return;
@@ -661,7 +744,6 @@ export function useAssetAnnotationWorkflow() {
     setExportProgressLabel('Preparing images...');
 
     try {
-      const zip = new JSZip();
       const entries = Array.from(dataMap.entries()).filter(([imgName]) => {
         if (!imageHandles.has(imgName)) {
           return false;
@@ -670,87 +752,22 @@ export function useAssetAnnotationWorkflow() {
         const { block } = extractBlockAndLevelFromOutputPath(imgName);
         return shouldExportBlock(block);
       });
-      const total = entries.length;
-      const maxWorkers = Math.max(1, Math.min(2, (typeof navigator !== 'undefined' ? Math.floor((navigator.hardwareConcurrency || 4) / 3) : 2)));
 
-      if (total === 0) {
+      if (entries.length === 0) {
         toast('Warning: No matching images found to export.', {
           duration: 4500
         });
         return;
       }
 
-      let completed = 0;
-      let failed = 0;
-      const failedItems: Array<{ imagePath: string; block: string; level: string; reason: string }> = [];
-      let nextIndex = 0;
+      const { failed } = await buildAnnotatedZip(entries, 'Annotated_Images.zip', (percent, label) => {
+        setExportProgressPercent(percent);
+        setExportProgressLabel(label);
+      });
 
-      const processNext = async (): Promise<void> => {
-        const currentIndex = nextIndex;
-        nextIndex++;
-
-        if (currentIndex >= total) {
-          return;
-        }
-
-        const [imgName, annotations] = entries[currentIndex];
-        const handle = imageHandles.get(imgName);
-        const { block, level } = extractBlockAndLevelFromOutputPath(imgName);
-
-        if (!handle) {
-          failed++;
-          failedItems.push({
-            imagePath: imgName,
-            block,
-            level,
-            reason: 'Image file handle not found in selected folder.'
-          });
-        } else {
-          try {
-            const annotatedBlob = await drawCirclesOnImage(handle, annotations, options);
-            zip.file(imgName, annotatedBlob);
-          } catch (error) {
-            failed++;
-            const reason = error instanceof Error ? error.message : 'Unknown decode/render error.';
-            failedItems.push({ imagePath: imgName, block, level, reason });
-            console.warn(`Skipping image during export due to decode/render error: ${imgName}`, error);
-          }
-        }
-
-        completed++;
-        setExportProgressPercent(Math.max(1, Math.min(90, Math.round((completed / total) * 90))));
-        setExportProgressLabel(`Rendering ${completed}/${total}`);
-
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => resolve());
-        });
-
-        await processNext();
-      };
-
-      await Promise.all(Array.from({ length: Math.min(maxWorkers, total) }, () => processNext()));
-
-      setExportProgressLabel('Compressing ZIP...');
-
-      const content = await zip.generateAsync(
-        {
-          type: 'blob',
-          streamFiles: true,
-          compression: 'STORE'
-        },
-        (metadata) => {
-          const zipPercent = Math.round(metadata.percent);
-          setExportProgressPercent(Math.min(100, 90 + Math.round(zipPercent * 0.1)));
-        }
-      );
-
-      saveAs(content, 'Annotated_Images.zip');
       toast.success('Annotated ZIP export completed.');
 
       if (failed > 0) {
-        console.groupCollapsed(`[Export] Skipped images: ${failed}`);
-        console.table(failedItems);
-        console.groupEnd();
         toast.error(`Export finished with ${failed} skipped image(s). Open browser console for details.`);
       }
     } catch (err) {
@@ -759,6 +776,116 @@ export function useAssetAnnotationWorkflow() {
       setExportProgressPercent(0);
       setExportProgressLabel('');
       setIsExporting(false);
+    }
+  }, [dataMap, imageHandles, options]);
+
+  const exportBlockZip = useCallback(async (blockName: string) => {
+    if (dataMap.size === 0) {
+      return;
+    }
+
+    setIsExporting(true);
+    setExportProgressPercent(0);
+    setExportProgressLabel(`Preparing block: ${blockName}...`);
+
+    try {
+      const entries = Array.from(dataMap.entries()).filter(([imgName]) => {
+        if (!imageHandles.has(imgName)) {
+          return false;
+        }
+
+        const { block } = extractBlockAndLevelFromOutputPath(imgName);
+        return block === blockName;
+      });
+
+      if (entries.length === 0) {
+        toast(`Warning: No images found for block "${blockName}".`, {
+          duration: 4500
+        });
+        return;
+      }
+
+      const safeName = blockName.replace(/[\\/]+/g, '-').replace(/[^a-zA-Z0-9_-]/g, '') || 'block';
+      const { failed } = await buildAnnotatedZip(entries, `${safeName}.zip`, (percent, label) => {
+        setExportProgressPercent(percent);
+        setExportProgressLabel(label);
+      });
+
+      toast.success(`Block "${blockName}" export completed.`);
+
+      if (failed > 0) {
+        toast.error(`Export finished with ${failed} skipped image(s). Open browser console for details.`);
+      }
+    } catch (err) {
+      toast.error('Error generating block zip: ' + (err as Error).message);
+    } finally {
+      setExportProgressPercent(0);
+      setExportProgressLabel('');
+      setIsExporting(false);
+    }
+  }, [dataMap, imageHandles, options]);
+
+  const exportLevelZip = useCallback(async (blockName: string, levelName: string) => {
+    if (dataMap.size === 0) {
+      return;
+    }
+
+    setIsExporting(true);
+    setExportProgressPercent(0);
+    setExportProgressLabel(`Preparing level: ${blockName}/${levelName}...`);
+
+    try {
+      const entries = Array.from(dataMap.entries()).filter(([imgName]) => {
+        if (!imageHandles.has(imgName)) {
+          return false;
+        }
+
+        const { block, level } = extractBlockAndLevelFromOutputPath(imgName);
+        return block === blockName && level === levelName;
+      });
+
+      if (entries.length === 0) {
+        toast(`Warning: No images found for level "${levelName}" in block "${blockName}".`, {
+          duration: 4500
+        });
+        return;
+      }
+
+      const safeBlock = blockName.replace(/[\\/]+/g, '-').replace(/[^a-zA-Z0-9_-]/g, '') || 'block';
+      const safeLevel = levelName.replace(/[\\/]+/g, '-').replace(/[^a-zA-Z0-9_-]/g, '') || 'level';
+      const { failed } = await buildAnnotatedZip(entries, `${safeBlock}-${safeLevel}.zip`, (percent, label) => {
+        setExportProgressPercent(percent);
+        setExportProgressLabel(label);
+      });
+
+      toast.success(`Level "${levelName}" export completed.`);
+
+      if (failed > 0) {
+        toast.error(`Export finished with ${failed} skipped image(s). Open browser console for details.`);
+      }
+    } catch (err) {
+      toast.error('Error generating level zip: ' + (err as Error).message);
+    } finally {
+      setExportProgressPercent(0);
+      setExportProgressLabel('');
+      setIsExporting(false);
+    }
+  }, [dataMap, imageHandles, options]);
+
+  const downloadAnnotatedImage = useCallback(async (imagePath: string, fileName: string) => {
+    const annotations = dataMap.get(imagePath);
+    const handle = imageHandles.get(imagePath);
+
+    if (!annotations || !handle) {
+      toast.error('Image or annotations not found.');
+      return;
+    }
+
+    try {
+      const annotatedBlob = await drawCirclesOnImage(handle, annotations, options);
+      saveAs(annotatedBlob, fileName);
+    } catch (err) {
+      toast.error('Error generating image: ' + (err as Error).message);
     }
   }, [dataMap, imageHandles, options]);
 
@@ -803,6 +930,8 @@ export function useAssetAnnotationWorkflow() {
     resetApp,
     editOptions,
     exportZip,
+    exportBlockZip,
+    downloadAnnotatedImage,
     isExporting,
     exportProgressPercent,
     exportProgressLabel,

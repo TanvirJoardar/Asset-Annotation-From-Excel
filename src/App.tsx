@@ -39,6 +39,8 @@ export default function App() {
     resetApp,
     editOptions,
     exportZip,
+    exportBlockZip,
+    downloadAnnotatedImage,
     isExporting,
     exportProgressPercent,
     exportProgressLabel,
@@ -96,6 +98,8 @@ export default function App() {
             onReset={resetApp}
             onEditOptions={editOptions}
             onExport={exportZip}
+            onExportBlock={exportBlockZip}
+            onDownloadImage={downloadAnnotatedImage}
             isExporting={isExporting}
             exportProgressPercent={exportProgressPercent}
             exportProgressLabel={exportProgressLabel}
