@@ -131,7 +131,7 @@ export default function ProcessingOptionsPanel({
                 </div>
 
                 <div className="option-select-wrap label-size-wide">
-                  <label htmlFor="text-size">Text Size</label>
+                  <label htmlFor="text-size">Label Size</label>
                   <select
                     id="text-size"
                     value={options.textSize}
