@@ -7,6 +7,7 @@ export interface RenderOptions {
   radius: number;
   dpi: number;
   labelType: LabelType;
+  textSize: number;
 }
 
 export interface Annotation {

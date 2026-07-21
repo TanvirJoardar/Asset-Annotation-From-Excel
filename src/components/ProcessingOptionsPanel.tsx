@@ -123,9 +123,30 @@ export default function ProcessingOptionsPanel({
                       }))
                     }
                     className="option-select"
+                    aria-label="Label type"
                   >
                     <option value="displayName">Sensor Display Name</option>
                     <option value="sensorId">Sensor Id</option>
+                  </select>
+                </div>
+
+                <div className="option-select-wrap label-size-wide">
+                  <label htmlFor="text-size">Text Size</label>
+                  <select
+                    id="text-size"
+                    value={options.textSize}
+                    onChange={(e) =>
+                      setOptions((prev) => ({
+                        ...prev,
+                        textSize: parseInt(e.target.value, 10),
+                      }))
+                    }
+                    className="option-select"
+                    aria-label="Label text size"
+                  >
+                  {Array.from({ length: 41 }, (_, i) => i + 10).map((size) => (
+                    <option key={size} value={size}>{size}px</option>
+                  ))}
                   </select>
                 </div>
               </div>

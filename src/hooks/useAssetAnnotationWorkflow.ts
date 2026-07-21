@@ -194,7 +194,7 @@ const drawCirclesOnImage = async (
     ctx.drawImage(bmp, 0, 0, renderPlan.width, renderPlan.height);
 
     const radius = Math.max(1, options.radius * renderPlan.scale);
-    const textSize = Math.max(8, Math.round(options.radius * renderPlan.scale));
+    const textSize = options.textSize;
 
     for (const ann of annotations) {
       const rawX = Number.isFinite(ann.x) ? ann.x : 0;
@@ -272,6 +272,7 @@ export function useAssetAnnotationWorkflow() {
     validBlockLevel: 0,
     coordinateIssues: {
       blankCount: 0,
+      nonNumericCount: 0,
       singleValueCount: 0,
       moreThanTwoValuesCount: 0,
       zeroValueCount: 0,
@@ -304,7 +305,8 @@ export function useAssetAnnotationWorkflow() {
     drawText: true,
     radius: 15,
     dpi: 300,
-    labelType: 'displayName'
+    labelType: 'displayName',
+    textSize: 30
   });
 
   const resetWorkspaceState = useCallback(() => {
@@ -321,6 +323,7 @@ export function useAssetAnnotationWorkflow() {
       validBlockLevel: 0,
       coordinateIssues: {
         blankCount: 0,
+        nonNumericCount: 0,
         singleValueCount: 0,
         moreThanTwoValuesCount: 0,
         zeroValueCount: 0,

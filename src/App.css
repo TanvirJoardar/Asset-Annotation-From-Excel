@@ -506,6 +506,15 @@ input[type="color"]::-moz-color-swatch:hover {
   min-height: 36.4px;
 }
 
+.label-size-wide {
+  flex: 1;
+  max-width: 84px;
+}
+
+.label-size-wide .option-select {
+  min-height: 36.4px;
+}
+
 .radius-slider-group {
   display: flex;
   align-items: center;

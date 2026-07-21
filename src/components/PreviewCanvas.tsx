@@ -82,7 +82,8 @@ function PreviewCanvas({
         ctx.drawImage(bmp, 0, 0, renderPlan.width, renderPlan.height);
 
         const radius = Math.max(1, options.radius * renderPlan.scale);
-        const textSize = Math.max(8, Math.round(options.radius * renderPlan.scale));
+        // const textSize = Math.max(8, Math.round(options.radius * renderPlan.scale));
+        const textSize = options.textSize;
 
         for (const ann of annotations) {
           // Ignore rows with incomplete coordinates so neither marker nor label is rendered.
