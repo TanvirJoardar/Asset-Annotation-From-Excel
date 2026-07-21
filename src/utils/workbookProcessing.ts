@@ -320,6 +320,7 @@ export const buildProcessedWorkbook = async (
   let coordinateSingleValueCount = 0;
   let coordinateMoreThanTwoValuesCount = 0;
   let coordinateZeroValueCount = 0;
+  let coordinateNonNumericCount = 0;
   const coordinateInvalidBlankOrZeroRows = new Set<number>();
   const coordinateIssueRows: number[] = [];
   const blocksWithMissingOrBlankLevelMap = new Map<string, { missingCount: number; blankCount: number }>();
@@ -379,12 +380,20 @@ export const buildProcessedWorkbook = async (
       const xNumericValue = toNumeric(row[colXCoords]);
       const yNumericValue = toNumeric(row[colYCoords]);
       const coordinateIssues: string[] = [];
+      const allNumericX = xText ? xText.replace(/,/g, " ").split(/\s+/).every(v => v !== "" && Number.isFinite(Number(v))) : false;
+      const allNumericY = yText ? yText.replace(/,/g, " ").split(/\s+/).every(v => v !== "" && Number.isFinite(Number(v))) : false;
 
       if (xBlank && yBlank) {
         coordinateBlankCount++;
         coordinateInvalidBlankOrZeroRows.add(i);
         coordinateIssues.push('both coordinates blank');
-      } else {
+      } 
+      // check for the coordinates is numeric and not blank or zero
+      else if (!allNumericX || !allNumericY) {
+        coordinateNonNumericCount++;
+        coordinateIssues.push('coordinates not numeric');
+      }
+      else{
         if (xBlank !== yBlank) {
           coordinateSingleValueCount++;
           coordinateInvalidBlankOrZeroRows.add(i);
@@ -413,7 +422,7 @@ export const buildProcessedWorkbook = async (
           coordinateIssues.push('one coordinates 0');
         }
       }
-
+      
       if (coordinateIssues.length > 0) {
         coordinateIssueRows.push(i);
       }
@@ -558,15 +567,18 @@ export const buildProcessedWorkbook = async (
       validBlockLevel,
       coordinateIssues: {
         blankCount: coordinateBlankCount,
+        nonNumericCount: coordinateNonNumericCount,
         singleValueCount: coordinateSingleValueCount,
         moreThanTwoValuesCount: coordinateMoreThanTwoValuesCount,
         zeroValueCount: coordinateZeroValueCount,
         invalidRowCount: coordinateInvalidBlankOrZeroRows.size,
         totalCount:
           coordinateBlankCount
+          + coordinateNonNumericCount
           + coordinateSingleValueCount
           + coordinateMoreThanTwoValuesCount
           + coordinateZeroValueCount
+          + coordinateInvalidBlankOrZeroRows.size
       },
       blockLevelBackgroundImageConflicts,
       hasIssues:

@@ -38,6 +38,7 @@ export interface ProcessingSummary {
   validBlockLevel: number;
   coordinateIssues: {
     blankCount: number;
+    nonNumericCount: number;
     singleValueCount: number;
     moreThanTwoValuesCount: number;
     zeroValueCount: number;

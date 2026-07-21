@@ -36,7 +36,7 @@ export default function FileProcessingPanel({
 }: FileProcessingPanelProps) {
   const [showFixConfirmation, setShowFixConfirmation] = useState(false);
   const conflictCount = processingSummary.blockLevelBackgroundImageConflicts.length;
-  const invalidCoordinateCount = processingSummary.coordinateIssues.invalidRowCount;
+  const invalidCoordinateCount = processingSummary.coordinateIssues.totalCount;
   const issueCount = invalidCoordinateCount + conflictCount;
 
   const requestApplyConflictFixes = () => {
