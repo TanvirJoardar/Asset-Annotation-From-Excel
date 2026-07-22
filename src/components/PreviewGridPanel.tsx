@@ -345,6 +345,20 @@ export default function PreviewGridPanel({
   }, [selectedFloors, selectedIssueFloors]);
   const isSingleLevel = selectedFloorEntries.length === 1;
 
+  const activeBlockHasImages = useMemo(() => {
+    if (!activeBlock) return false;
+
+    for (const [imagePath, annotations] of dataMap.entries()) {
+      const blockName = getBlockName(imagePath);
+      if (blockName !== activeBlock) continue;
+      if (annotations.length === 0) continue;
+      if (!imageHandles.has(imagePath)) continue;
+      return true;
+    }
+
+    return false;
+  }, [activeBlock, dataMap, imageHandles]);
+
   return (
     <div className="glass-panel animate-fade-in" style={{ animationDelay: '0.1s' }}>
       <div className="preview-header">
@@ -404,14 +418,15 @@ export default function PreviewGridPanel({
             </span> */}
             <button
               type="button"
-              className="btn btn-secondary"
-              style={{ padding: '0.6rem 0.85rem', fontSize: '0.82rem', gap: '0.4rem' }}
+              className="btn btn-secondary block-export-btn"
+              title={`Download all images for block ${activeBlock}`}
               onClick={() => {
-                if (activeBlock) {
-                  void onExportBlock(activeBlock);
+                if (isExporting || !activeBlockHasImages || !activeBlock) {
+                  return;
                 }
+                void onExportBlock(activeBlock);
               }}
-              disabled={isExporting}
+              disabled={isExporting || !activeBlockHasImages}
             >
               {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
               Export Block ZIP
